@@ -1,4 +1,5 @@
 name: Deploy visor BIM to GitHub Pages
+# Deploys the latest responsive desktop and mobile viewer from main.
 
 on:
   push:
