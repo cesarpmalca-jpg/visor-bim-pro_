@@ -144,3 +144,67 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:1100px){main{grid-template-columns:280px minmax(0,1fr)}aside.r{grid-column:1/3;border-left:0;border-top:1px solid var(--line);max-height:none}main{height:auto}.stage{height:70vh}aside.l{height:70vh}}
 @media(max-width:760px){.legend{display:none}main{grid-template-columns:1fr}aside.l,aside.r{grid-column:auto;height:auto;border:0;border-top:1px solid var(--line)}.stage{order:-1;height:62vh}.tools span{display:none}.ttl p{display:none}.brand img{height:36px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* =========================================================
+   Adaptación móvil · Visor BIM PRO
+   Mantiene las herramientas disponibles en pantallas táctiles.
+   ========================================================= */
+@media(max-width:760px){
+  html,body{width:100%;overflow-x:hidden}
+  body{font-size:14px;padding-bottom:env(safe-area-inset-bottom)}
+  .top .in{padding:8px 12px;gap:10px;flex-wrap:nowrap}
+  .brand img{height:32px}
+  .ttl{min-width:0}
+  .ttl h1{font-size:18px}
+  .links{gap:4px}
+  .links a,.links button{width:34px;height:34px}
+  .links a:nth-child(-n+4){display:none}
+  .modelbar .in{padding:8px 10px;gap:7px;flex-wrap:wrap}
+  .mb-l{display:none}
+  .models{order:1;flex:1 1 100%;width:100%;padding:2px 0 5px}
+  .models button{min-height:38px;font-size:12px}
+  .btn.imp{order:0;width:100%;min-height:44px;justify-content:center;font-size:14px}
+  main{display:flex;flex-direction:column;height:auto;min-height:0}
+  .stage{order:0;width:100%;height:58svh;min-height:380px;max-height:620px}
+  aside.l{order:1;width:100%;height:auto;max-height:none;border:0;border-top:1px solid var(--line);overflow:visible}
+  aside.r{order:2;width:100%;height:auto;max-height:none;border:0;border-top:1px solid var(--line);overflow:visible}
+  .tabs{position:sticky;top:0}
+  .tabs button{min-height:46px;padding:10px 5px;font-size:12px}
+  .tab{padding:12px}
+  .tools{left:7px;right:7px;top:7px;display:flex;flex-wrap:nowrap;gap:5px;overflow-x:auto;overflow-y:hidden;max-width:calc(100% - 14px);padding:2px 2px 7px;scrollbar-width:thin;overscroll-behavior-x:contain}
+  .tools>*{flex:none}
+  .tools button{min-height:42px;min-width:42px;padding:7px 9px;font-size:11px;gap:5px;white-space:nowrap}
+  .tools span{display:inline!important}
+  .tools svg{width:17px;height:17px}
+  .lodbox{min-height:42px;white-space:nowrap;font-size:11px}
+  .lodbox select{min-height:32px;font-size:11px}
+  .cut{left:8px;right:8px;bottom:8px;gap:7px;padding:9px 10px;font-size:12px}
+  .cut input{min-width:50px}
+  .dropzone{inset:7px}
+  .dropzone b{font-size:16px}
+  .dropzone span{font-size:12px}
+  .legend{display:none}
+  .hover{display:none}
+  .row button,.seg button,.vt button{min-height:40px}
+  .cls{min-height:38px}
+  .cls input{width:20px;height:20px}
+  select,input[type=range]{min-height:36px}
+  .full{min-height:38px}
+  .card{padding:11px}
+  .foot .in{padding:14px 12px}
+  .flinks{gap:8px 12px}
+  #toast{width:calc(100% - 24px);text-align:center;bottom:calc(12px + env(safe-area-inset-bottom))}
+}
+@media(max-width:420px){
+  .stage{height:56svh;min-height:350px}
+  .tools button{min-width:40px;padding:7px 8px;font-size:10.5px}
+  .tools span{display:inline!important}
+  .tabs button{font-size:11px}
+  .seg button{flex-basis:48%}
+}
+@media(hover:none) and (pointer:coarse){
+  button,.btn,select{touch-action:manipulation}
+  .tools button{min-height:44px}
+  .cls,.tree .nd.click,.lesson>summary{min-height:42px}
+}
+
