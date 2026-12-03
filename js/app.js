@@ -292,7 +292,7 @@ async function deleteSharedProject(projectId) {
   if (!ghAdminToken) throw new Error('Primero conecta GitHub.');
   const project = sharedCatalog.projects.find(p => p.id === projectId);
   if (!project) throw new Error('El proyecto ya no existe.');
-  if (!confirm('Eliminar "' + project.name + '" del repositorio y del visor público para todos los usuarios. Esta operación no se puede deshacer desde el visor. ¿Continuar?')) return;
+  if (!confirm('Retirar "' + project.name + '" del catálogo y de la versión publicada del visor para todos los usuarios. Git conserva el historial de commits anteriores, por lo que esta acción no borra de inmediato las copias históricas ni garantiza liberar todo el almacenamiento. ¿Continuar?')) return;
   const next = structuredClone(sharedCatalog);
   next.projects = next.projects.filter(p => p.id !== projectId);
   if (next.defaultProjectId === projectId) next.defaultProjectId = next.projects[0]?.id || null;
