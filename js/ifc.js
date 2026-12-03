@@ -25,7 +25,10 @@ const val = v => (v && typeof v === 'object' && 'value' in v) ? v.value : v;
 export async function loadIFC(buffer, fileName, onProgress = () => {}) {
   await init();
   onProgress('Leyendo IFC…');
-  const id = api.OpenModel(new Uint8Array(buffer), { COORDINATE_TO_ORIGIN: true });
+  // Mantener las coordenadas IFC originales. Cada disciplina federada comparte
+  // el mismo sistema de referencia; trasladar cada archivo por separado rompe
+  // la posición relativa entre modelos. La vista se centra una sola vez en app.js.
+  const id = api.OpenModel(new Uint8Array(buffer), { COORDINATE_TO_ORIGIN: false });
   const schema = api.GetModelSchema(id);
   const props = {}, byElem = new Map();
   const mtx = new THREE.Matrix4();
@@ -89,10 +92,6 @@ export async function loadIFC(buffer, fileName, onProgress = () => {}) {
   // Georreferencia (IFC4+: IfcMapConversion / IfcProjectedCRS) y desplazamiento aplicado
   const meta = { schema, proyecto: '', conteo: {}, archivo: fileName };
   try { const pj = api.GetLineIDsWithType(id, W.IFCPROJECT); if (pj.size()) meta.proyecto = val(api.GetLine(id, pj.get(0)).Name) || ''; } catch (e) {}
-  try {
-    const cm = api.GetCoordinationMatrix(id);
-    if (cm && Math.hypot(cm[12], cm[13], cm[14]) > 100) meta.offset = [cm[12], cm[13], cm[14]].map(x => +(-x).toFixed(3));
-  } catch (e) {}
   try {
     if (W.IFCMAPCONVERSION) {
       const mc = api.GetLineIDsWithType(id, W.IFCMAPCONVERSION);
