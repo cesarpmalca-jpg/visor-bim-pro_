@@ -96,7 +96,23 @@ export async function load(id, parts = null) {
   S.M = M; S.parts = parts;
   const root = S.root = new THREE.Group(); scene.add(root);
   const multi = parts.length > 1;
+  // Alinear IFC federados en el marco del primer archivo. web-ifc normaliza
+  // cada IFC individualmente; la diferencia entre matrices de coordinación
+  // restituye la posición relativa de disciplinas exportadas con origen común.
+  const baseCoord = parts[0]?.meta?.coord;
+  const sharedCoordination = multi && Array.isArray(baseCoord) && baseCoord.length >= 3
+    && parts.every(P => Array.isArray(P.meta?.coord) && P.meta.coord.length >= 3);
   for (const P of parts) {
+    if (sharedCoordination) {
+      P.group.position.set(
+        baseCoord[0] - P.meta.coord[0],
+        baseCoord[1] - P.meta.coord[1],
+        baseCoord[2] - P.meta.coord[2]
+      );
+      P.group.updateMatrixWorld(true);
+    } else {
+      P.group.position.set(0, 0, 0);
+    }
     Object.assign(S.props, P.props);
     P.group.traverse(o => {
       if (!o.isMesh) return;
@@ -151,6 +167,9 @@ function writeMeta(parts) {
   const pj = parts.map(p => p.meta?.proyecto).filter(Boolean)[0]; if (pj) h += `<br>Proyecto IFC: <b>${esc(pj)}</b>`;
   const sz = S.box.getSize(new THREE.Vector3());
   h += `<br>Extensión: ${sz.x.toFixed(1)} × ${sz.z.toFixed(1)} m · altura ${sz.y.toFixed(1)} m`;
+  if (parts.length > 1 && parts.every(p => Array.isArray(p.meta?.coord))) {
+    h += `<br><b>Federación:</b> coordenadas compartidas · referencia: ${esc(parts[0].file || parts[0].meta?.archivo || 'primer IFC')}`;
+  }
   for (const p of parts) {
     if (p.meta?.georef) { const g = p.meta.georef; h += `<br><b>Georreferencia (IfcMapConversion)</b>: E ${(+g.E).toLocaleString('es-CL')} · N ${(+g.N).toLocaleString('es-CL')} · H ${g.H ?? '—'}${g.crs ? ' · ' + esc(g.crs) : ''}`; }
     if (p.meta?.offset) h += `<br>Coordenadas grandes trasladadas al origen para visualizar (${esc(p.meta.archivo || p.file)}): traslación X / Y / Z = ${p.meta.offset.map(v => v.toLocaleString('es-CL')).join(' / ')} m`;
