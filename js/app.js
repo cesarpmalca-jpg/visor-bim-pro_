@@ -70,10 +70,327 @@ new ResizeObserver(resize).observe(stage);
 
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
 
+// ---------- Proyectos compartidos: GitHub Pages + GitHub REST API ----------
+const GH_OWNER = 'cesarpmalca-jpg';
+const GH_REPO = 'visor-bim-pro_';
+const GH_BRANCH = 'main';
+const GH_CATALOG_PATH = 'projects/catalog.json';
+const GH_API = 'https://api.github.com';
+let ghAdminToken = null; // Solo memoria: nunca se guarda en localStorage ni se publica.
+let sharedCatalog = { version: 1, defaultProjectId: null, projects: [] };
+let activeSharedProjectId = null;
+
+function ghHeaders(extra = {}) {
+  if (!ghAdminToken) throw new Error('Conecta GitHub con un token de administración.');
+  return {
+    Accept: 'application/vnd.github+json',
+    Authorization: 'Bearer ' + ghAdminToken,
+    'X-GitHub-Api-Version': '2022-11-28',
+    ...extra
+  };
+}
+async function ghApi(path, options = {}) {
+  const response = await fetch(GH_API + path, {
+    method: options.method || 'GET',
+    headers: ghHeaders(options.body ? { 'Content-Type': 'application/json' } : {}),
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  const raw = await response.text();
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch (e) { data = { message: raw.slice(0, 300) }; }
+  if (!response.ok) throw new Error(data.message || ('GitHub respondió HTTP ' + response.status));
+  return data;
+}
+function decodeBase64Utf8(value) {
+  const binary = atob(String(value || '').replace(/\s/g, ''));
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function encodeUtf8Base64(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+async function fileBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+function safeProjectSlug(value) {
+  return String(value || 'proyecto').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'proyecto';
+}
+function safeFileName(value) {
+  return String(value || 'modelo.ifc').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\.+/, '').slice(0, 100) || 'modelo.ifc';
+}
+function publicProjectFileUrl(path) {
+  return path.split('/').map(encodeURIComponent).join('/');
+}
+async function fetchSharedCatalog() {
+  try {
+    const response = await fetch(GH_CATALOG_PATH + '?v=' + Date.now(), { cache: 'no-store' });
+    if (!response.ok) throw new Error('Catálogo no disponible');
+    const data = await response.json();
+    sharedCatalog = {
+      version: 1,
+      defaultProjectId: data.defaultProjectId || null,
+      projects: Array.isArray(data.projects) ? data.projects : []
+    };
+  } catch (error) {
+    console.warn('No se pudo leer el catálogo público de proyectos:', error);
+    sharedCatalog = { version: 1, defaultProjectId: null, projects: [] };
+  }
+  renderModelButtons();
+  return sharedCatalog;
+}
+function renderModelButtons() {
+  const nav = $('models');
+  if (!nav) return;
+  const shared = sharedCatalog.projects.map(p =>
+    '<button data-shared-id="' + esc(p.id) + '" title="Proyecto compartido en GitHub">' +
+    (p.id === sharedCatalog.defaultProjectId ? '★ ' : '☁ ') + esc(p.name) + '</button>'
+  ).join('');
+  const demos = MODELS.map(m => '<button data-id="' + esc(m.id) + '">' + esc(m.name) + '</button>').join('');
+  nav.innerHTML = shared + demos;
+  nav.querySelectorAll('button').forEach(b => {
+    if (b.dataset.sharedId && b.dataset.sharedId === activeSharedProjectId) b.classList.add('on');
+  });
+}
+async function loadSharedProject(projectId) {
+  const project = sharedCatalog.projects.find(p => p.id === projectId);
+  if (!project) throw new Error('El proyecto ya no está publicado en el catálogo.');
+  if (!Array.isArray(project.files) || !project.files.length) throw new Error('El proyecto no contiene archivos.');
+  msg('Descargando proyecto compartido ' + project.name + '…');
+  const files = [];
+  for (const item of project.files) {
+    const response = await fetch(publicProjectFileUrl(item.path) + '?v=' + (project.updatedAt || ''), { cache: 'no-store' });
+    if (!response.ok) throw new Error('No se pudo descargar ' + item.name + ' (HTTP ' + response.status + ').');
+    const blob = await response.blob();
+    files.push(new File([blob], item.name, { type: item.type || blob.type || 'application/octet-stream' }));
+  }
+  activeSharedProjectId = project.id;
+  await importFiles(files, { persist: false, sharedProject: project });
+}
+async function connectGitHubAdmin() {
+  const token = $('projectToken').value.trim();
+  if (!token) throw new Error('Pega tu token de GitHub para continuar.');
+  ghAdminToken = token;
+  const user = await ghApi('/user');
+  const repo = await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO);
+  if (!repo.permissions?.push) {
+    ghAdminToken = null;
+    throw new Error('La cuenta ' + (user.login || '') + ' no tiene permisos de escritura en este repositorio.');
+  }
+  $('projectAuthStatus').textContent = 'Conectado como ' + user.login + '. Token válido; no se guardará en este navegador.';
+  $('projectAuth').hidden = true;
+  $('projectAdmin').hidden = false;
+  await refreshAdminCatalog();
+}
+async function refreshAdminCatalog() {
+  const data = await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_CATALOG_PATH + '?ref=' + GH_BRANCH);
+  const decoded = JSON.parse(decodeBase64Utf8(data.content));
+  sharedCatalog = {
+    version: 1,
+    defaultProjectId: decoded.defaultProjectId || null,
+    projects: Array.isArray(decoded.projects) ? decoded.projects : []
+  };
+  renderModelButtons();
+  renderAdminProjects();
+}
+async function readGitHubBranchState() {
+  const ref = await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO + '/git/ref/heads/' + GH_BRANCH);
+  const parentSha = ref.object.sha;
+  const commit = await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO + '/git/commits/' + parentSha);
+  return { parentSha, baseTreeSha: commit.tree.sha };
+}
+async function commitGitHubProjectChange({ message, newFiles = [], catalog, deletePaths = [] }) {
+  const state = await readGitHubBranchState();
+  const blobs = await Promise.all(newFiles.map(async item => {
+    const base64 = item.base64 ?? await fileBase64(item.file);
+    const blob = await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO + '/git/blobs', {
+      method: 'POST', body: { content: base64, encoding: 'base64' }
+    });
+    return { path: item.path, mode: '100644', type: 'blob', sha: blob.sha };
+  }));
+  const catalogBlob = await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO + '/git/blobs', {
+    method: 'POST',
+    body: { content: encodeUtf8Base64(JSON.stringify(catalog, null, 2) + '\n'), encoding: 'base64' }
+  });
+  const treeEntries = [
+    ...blobs,
+    { path: GH_CATALOG_PATH, mode: '100644', type: 'blob', sha: catalogBlob.sha },
+    ...deletePaths.map(path => ({ path, sha: null }))
+  ];
+  const tree = await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO + '/git/trees', {
+    method: 'POST', body: { base_tree: state.baseTreeSha, tree: treeEntries }
+  });
+  const commit = await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO + '/git/commits', {
+    method: 'POST', body: { message, tree: tree.sha, parents: [state.parentSha] }
+  });
+  await ghApi('/repos/' + GH_OWNER + '/' + GH_REPO + '/git/refs/heads/' + GH_BRANCH, {
+    method: 'PATCH', body: { sha: commit.sha, force: false }
+  });
+  return commit.sha;
+}
+async function publishSharedProject() {
+  if (!ghAdminToken) throw new Error('Primero conecta GitHub.');
+  const name = $('projectName').value.trim();
+  const files = [...$('projectFiles').files];
+  if (!name) throw new Error('Escribe el nombre del proyecto.');
+  if (!files.length) throw new Error('Selecciona uno o más archivos IFC, GLB o glTF.');
+  if (files.some(f => !/\.(ifc|glb|gltf)$/i.test(f.name))) throw new Error('Solo se admiten archivos IFC, GLB o glTF.');
+  const tooLarge = files.find(f => f.size > 50 * 1024 * 1024);
+  if (tooLarge) throw new Error(tooLarge.name + ' supera el límite operativo de 50 MB por archivo.');
+  const total = files.reduce((sum, f) => sum + f.size, 0);
+  if (total > 200 * 1024 * 1024) throw new Error('El proyecto supera el límite operativo de 200 MB por publicación.');
+  const id = safeProjectSlug(name) + '-' + Date.now().toString(36);
+  const projectFiles = files.map((file, index) => {
+    const filename = String(index + 1).padStart(2, '0') + '-' + safeFileName(file.name);
+    return {
+      file,
+      path: 'projects/models/' + id + '/' + filename,
+      item: { name: file.name, path: 'projects/models/' + id + '/' + filename, size: file.size, type: file.type || '' }
+    };
+  });
+  const next = structuredClone(sharedCatalog);
+  const project = {
+    id, name,
+    files: projectFiles.map(x => x.item),
+    size: total,
+    updatedAt: new Date().toISOString()
+  };
+  next.projects.unshift(project);
+  if (!next.defaultProjectId || $('projectMakeDefault').checked) next.defaultProjectId = id;
+  $('projectStatus').textContent = 'Preparando archivos y publicando en GitHub…';
+  await commitGitHubProjectChange({
+    message: 'Publish BIM project: ' + name,
+    newFiles: projectFiles.map(x => ({ file: x.file, path: x.path })),
+    catalog: next
+  });
+  await fetchSharedCatalog();
+  await refreshAdminCatalog();
+  $('projectName').value = '';
+  $('projectFiles').value = '';
+  $('projectStatus').textContent = 'Proyecto publicado correctamente. Ya está disponible para todos mediante el enlace del visor.';
+  await loadSharedProject(id);
+}
+async function setSharedProjectDefault(projectId) {
+  if (!ghAdminToken) throw new Error('Primero conecta GitHub.');
+  const next = structuredClone(sharedCatalog);
+  if (!next.projects.some(p => p.id === projectId)) throw new Error('El proyecto no existe.');
+  next.defaultProjectId = projectId;
+  await commitGitHubProjectChange({ message: 'Set default BIM project: ' + projectId, catalog: next });
+  await fetchSharedCatalog();
+  await refreshAdminCatalog();
+}
+async function deleteSharedProject(projectId) {
+  if (!ghAdminToken) throw new Error('Primero conecta GitHub.');
+  const project = sharedCatalog.projects.find(p => p.id === projectId);
+  if (!project) throw new Error('El proyecto ya no existe.');
+  if (!confirm('Eliminar "' + project.name + '" del repositorio y del visor público para todos los usuarios. Esta operación no se puede deshacer desde el visor. ¿Continuar?')) return;
+  const next = structuredClone(sharedCatalog);
+  next.projects = next.projects.filter(p => p.id !== projectId);
+  if (next.defaultProjectId === projectId) next.defaultProjectId = next.projects[0]?.id || null;
+  await commitGitHubProjectChange({
+    message: 'Delete BIM project: ' + project.name,
+    catalog: next,
+    deletePaths: project.files.map(f => f.path)
+  });
+  if (activeSharedProjectId === projectId) {
+    activeSharedProjectId = null;
+    await clearSavedLocalUpload();
+    if (next.defaultProjectId) await loadSharedProject(next.defaultProjectId);
+    else await load(MODELS[0].id);
+  }
+  await fetchSharedCatalog();
+  await refreshAdminCatalog();
+}
+function renderAdminProjects() {
+  const target = $('sharedProjectList');
+  if (!target) return;
+  if (!sharedCatalog.projects.length) {
+    target.innerHTML = '<p class="hint">Todavía no hay proyectos compartidos.</p>';
+    return;
+  }
+  target.innerHTML = sharedCatalog.projects.map(p => {
+    const size = Number(p.size || p.files.reduce((n, f) => n + (f.size || 0), 0));
+    const isDefault = p.id === sharedCatalog.defaultProjectId;
+    return '<div class="shared-project-row"><div class="shared-project-info"><b>' + esc(p.name) + '</b><small>' +
+      p.files.length + ' archivo(s) · ' + (size / 1048576).toFixed(1) + ' MB</small></div><div class="shared-project-actions">' +
+      '<button type="button" data-project-action="default" data-project-id="' + esc(p.id) + '"' + (isDefault ? ' disabled' : '') + '>' +
+      (isDefault ? 'Principal' : 'Hacer principal') + '</button><button type="button" class="danger" data-project-action="delete" data-project-id="' +
+      esc(p.id) + '">Eliminar</button></div></div>';
+  }).join('');
+}
+async function clearSavedLocalUpload() {
+  try {
+    const db = await openUserDB();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('uploads', 'readwrite');
+        tx.objectStore('uploads').delete('last');
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  } catch (error) { console.warn('No se pudo limpiar la copia local:', error); }
+}
+function initProjectManager() {
+  const modal = $('projectModal');
+  $('manageProjects').addEventListener('click', () => { modal.hidden = false; document.body.classList.add('modal-open'); });
+  $('projectClose').addEventListener('click', () => { modal.hidden = true; document.body.classList.remove('modal-open'); });
+  modal.addEventListener('click', e => { if (e.target === modal) { modal.hidden = true; document.body.classList.remove('modal-open'); } });
+  $('projectConnect').addEventListener('click', async () => {
+    $('projectConnect').disabled = true;
+    $('projectAuthStatus').textContent = 'Verificando permisos de GitHub…';
+    try { await connectGitHubAdmin(); }
+    catch (error) { ghAdminToken = null; $('projectAuthStatus').textContent = error.message; }
+    finally { $('projectConnect').disabled = false; }
+  });
+  $('projectLogout').addEventListener('click', () => {
+    ghAdminToken = null;
+    $('projectToken').value = '';
+    $('projectAuth').hidden = false;
+    $('projectAdmin').hidden = true;
+    $('projectAuthStatus').textContent = 'Sesión administrativa cerrada.';
+  });
+  $('projectPublish').addEventListener('click', async () => {
+    $('projectPublish').disabled = true;
+    $('projectStatus').textContent = 'Publicando…';
+    try { await publishSharedProject(); }
+    catch (error) { $('projectStatus').textContent = 'Error: ' + error.message; }
+    finally { $('projectPublish').disabled = false; }
+  });
+  $('sharedProjectList').addEventListener('click', async e => {
+    const button = e.target.closest('button[data-project-action]');
+    if (!button) return;
+    button.disabled = true;
+    try {
+      if (button.dataset.projectAction === 'default') await setSharedProjectDefault(button.dataset.projectId);
+      if (button.dataset.projectAction === 'delete') await deleteSharedProject(button.dataset.projectId);
+    } catch (error) { toast('No se pudo completar la operación: ' + error.message); }
+    finally { button.disabled = false; }
+  });
+  $('projectToken').addEventListener('keydown', e => { if (e.key === 'Enter') $('projectConnect').click(); });
+}
+initProjectManager();
+
+
 // ---------- Carga ----------
 const gl = new GLTFLoader();
-$('models').innerHTML = MODELS.map(m => `<button data-id="${m.id}">${esc(m.name)}</button>`).join('');
-$('models').addEventListener('click', e => { const b = e.target.closest('button'); if (b) load(b.dataset.id); });
+renderModelButtons();
+$('models').addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  try {
+    if (b.dataset.sharedId) await loadSharedProject(b.dataset.sharedId);
+    else load(b.dataset.id);
+  } catch (error) { msg(null); toast('No se pudo abrir el proyecto compartido: ' + error.message); }
+});
 
 async function fetchParts(M) {
   const out = [];
@@ -88,7 +405,7 @@ async function fetchParts(M) {
 
 export async function load(id, parts = null) {
   const M = id === 'user' ? S.user.M : MODELS.find(m => m.id === id);
-  document.querySelectorAll('#models button').forEach(b => b.classList.toggle('on', b.dataset.id === id));
+  document.querySelectorAll('#models button').forEach(b => b.classList.toggle('on', b.dataset.id === id || (id === 'user' && b.dataset.sharedId === activeSharedProjectId)));
   msg('Cargando ' + M.name + '…');
   clearScene();
   try { parts = parts || (id === 'user' ? S.user.parts : await fetchParts(M)); }
@@ -637,7 +954,7 @@ window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('dropzone').classList.remove('show'); const f = [...e.dataTransfer.files]; if (f.length) importFiles(f); });
 
 export async function importFiles(files, options = {}) {
-  const { persist = true, restoring = false } = options;
+  const { persist = true, restoring = false, sharedProject = null } = options;
   files = files.filter(f => /\.(ifc|glb|gltf)$/i.test(f.name));
   if (!files.length) return toast('Formatos aceptados: .ifc, .glb o .gltf');
   const parts = [];
@@ -670,17 +987,22 @@ export async function importFiles(files, options = {}) {
       storageWarning = true;
     }
   }
-  S.user = { M: { id: 'user', name, src: 'Archivo(s) abierto(s) desde tu computador. Los archivos se conservan localmente en este navegador; no se suben a internet.' }, parts };
+  S.user = { M: { id: 'user', name: sharedProject ? '☁ ' + sharedProject.name : name, src: sharedProject ? 'Proyecto compartido desde el repositorio GitHub. Los archivos se descargan públicamente y se procesan en este navegador.' : 'Archivo(s) abierto(s) desde tu computador. Se conservan localmente en este navegador; no se suben a internet.' }, parts };
+  activeSharedProjectId = sharedProject?.id || null;
   // Quitar un hash de demostración heredado para que la URL represente
   // el proyecto propio y la restauración sea inequívoca en la siguiente visita.
-  if (location.hash && MODELS.some(m => '#' + m.id === location.hash)) {
+  if (sharedProject) {
+    history.replaceState(null, '', location.pathname + location.search + '#proyecto=' + encodeURIComponent(sharedProject.id));
+  } else if (location.hash && MODELS.some(m => '#' + m.id === location.hash)) {
     history.replaceState(null, '', location.pathname + location.search);
   }
   let b = document.querySelector('#models [data-id=user]');
   if (!b) { b = document.createElement('button'); b.dataset.id = 'user'; $('models').prepend(b); }
   b.textContent = '📂 ' + name;
   await load('user');
-  if (restoring) {
+  if (sharedProject) {
+    toast(`Proyecto compartido cargado: ${S.elems.length.toLocaleString('es-CL')} elementos.`);
+  } else if (restoring) {
     toast(`Proyecto restaurado: ${S.elems.length.toLocaleString('es-CL')} elementos.`);
   } else if (storageWarning) {
     toast(`Modelo cargado, pero no se pudo guardar en este navegador. ${S.elems.length.toLocaleString('es-CL')} elementos.`);
@@ -726,21 +1048,23 @@ async function receiveLidar() {
 }
 if (location.hash === '#lidar') receiveLidar();
 else {
-  const requested = MODELS.find(m => '#' + m.id === location.hash);
-  const start = requested || MODELS[0];
-  // El proyecto propio guardado tiene prioridad al recargar, incluso si
-  // la URL conserva un hash de un modelo de ejemplo como #duplex.
-  // Los hashes de otros modelos de ejemplo siguen permitiendo abrirlos.
-  const restoreUserProject = !location.hash || location.hash === '#duplex';
-  if (restoreUserProject) {
-    restoreLastUpload()
-      .then(restored => { if (!restored) load(start.id); })
-      .catch(err => {
-        console.warn('No se pudo restaurar el último modelo:', err);
-        load(start.id);
-        toast('No se pudo recuperar el proyecto guardado. Revisa el almacenamiento de este navegador.');
-      });
-  } else {
-    load(start.id);
-  }
+  (async () => {
+    await fetchSharedCatalog();
+    const projectHash = location.hash.match(/^#proyecto=(.+)$/);
+    const requestedProjectId = projectHash ? decodeURIComponent(projectHash[1]) : null;
+    const targetProjectId = requestedProjectId || sharedCatalog.defaultProjectId;
+    if (targetProjectId && sharedCatalog.projects.some(p => p.id === targetProjectId)) {
+      try { await loadSharedProject(targetProjectId); return; }
+      catch (error) { console.error(error); toast('No se pudo cargar el proyecto compartido: ' + error.message); }
+    }
+    const requested = MODELS.find(m => '#' + m.id === location.hash);
+    const start = requested || MODELS[0];
+    const restoreUserProject = !location.hash || location.hash === '#duplex';
+    if (restoreUserProject) {
+      try { const restored = await restoreLastUpload(); if (!restored) load(start.id); }
+      catch (error) { console.warn(error); load(start.id); }
+    } else {
+      load(start.id);
+    }
+  })();
 }
