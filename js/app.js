@@ -166,7 +166,8 @@ async function loadSharedProject(projectId) {
   msg('Descargando proyecto compartido ' + project.name + '…');
   const files = [];
   for (const item of project.files) {
-    const response = await fetch(publicProjectFileUrl(item.path) + '?v=' + (project.updatedAt || ''), { cache: 'no-store' });
+    const rawUrl = 'https://raw.githubusercontent.com/' + GH_OWNER + '/' + GH_REPO + '/' + GH_BRANCH + '/' + publicProjectFileUrl(item.path);
+    const response = await fetch(rawUrl + '?v=' + encodeURIComponent(project.updatedAt || ''), { cache: 'no-store' });
     if (!response.ok) throw new Error('No se pudo descargar ' + item.name + ' (HTTP ' + response.status + ').');
     const blob = await response.blob();
     files.push(new File([blob], item.name, { type: item.type || blob.type || 'application/octet-stream' }));
