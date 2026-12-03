@@ -37,6 +37,7 @@
     <span class="mb-l">Modelos</span>
     <nav class="models" id="models" aria-label="Modelos de ejemplo"></nav>
     <label class="btn imp" title="Abrir tus propios archivos IFC, GLB o glTF"><input type="file" id="file" accept=".ifc,.glb,.gltf" multiple hidden><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Abrir IFC</label>
+    <button class="btn project-manage" id="manageProjects" type="button" title="Administrar proyectos compartidos en GitHub"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z"/><path d="M8 13h8M8 16h5"/></svg>Proyectos</button>
   </div>
 </div>
 
@@ -138,7 +139,41 @@
   </div>
 </footer>
 <script src="js/ecosistema.js"></script>
+
+<div class="project-modal" id="projectModal" hidden>
+  <div class="project-dialog" role="dialog" aria-modal="true" aria-labelledby="projectTitle">
+    <header class="project-dialog-head">
+      <div><h2 id="projectTitle">Administrar proyectos BIM</h2><p>Almacenamiento público directamente en GitHub · sin servidores externos</p></div>
+      <button id="projectClose" type="button" aria-label="Cerrar">×</button>
+    </header>
+    <div class="project-dialog-body">
+      <section class="project-notice"><b>Cómo funciona</b><span>Los archivos se guardan en este repositorio público. Cualquier persona con el enlace puede verlos y descargarlos. Para administrar proyectos necesitas un token de GitHub con permiso Contents: Read and write. El token solo permanece en memoria mientras esta pestaña está abierta.</span></section>
+      <section id="projectAuth" class="project-section">
+        <h3>Acceso de administración</h3>
+        <label for="projectToken">Token personal de GitHub (Fine-grained PAT)</label>
+        <input id="projectToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+        <div class="project-inline"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Crear token en GitHub</a><button id="projectConnect" type="button">Conectar GitHub</button></div>
+        <small>Selecciona únicamente el repositorio cesarpmalca-jpg/visor-bim-pro_ y concede Contents: Read and write. No pegues el token en chats ni lo guardes en el código.</small>
+        <p id="projectAuthStatus" class="project-status" aria-live="polite"></p>
+      </section>
+      <section id="projectAdmin" class="project-section" hidden>
+        <div class="project-admin-head"><h3>Publicar un proyecto</h3><button id="projectLogout" type="button" class="alt">Cerrar sesión</button></div>
+        <label for="projectName">Nombre del proyecto</label>
+        <input id="projectName" type="text" maxlength="80" placeholder="Ej. Facultad de Educación UNH">
+        <label for="projectFiles">Archivos IFC federados (también admite GLB/glTF)</label>
+        <input id="projectFiles" type="file" accept=".ifc,.glb,.gltf" multiple>
+        <small>Máximo operativo: 50 MB por archivo y 200 MB por publicación. Los archivos serán públicos.</small>
+        <label class="project-check"><input id="projectMakeDefault" type="checkbox" checked> Abrir este proyecto automáticamente al entrar al visor</label>
+        <button id="projectPublish" type="button">Publicar proyecto en GitHub</button>
+        <p id="projectStatus" class="project-status" aria-live="polite"></p>
+        <hr>
+        <h3>Proyectos publicados</h3>
+        <div id="sharedProjectList"></div>
+      </section>
+    </div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
-<script type="module" src="js/app.js?v=20261203-2"></script>
+<script type="module" src="js/app.js?v=20261203-github-projects-1"></script>
 </body>
 </html>
