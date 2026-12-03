@@ -671,6 +671,11 @@ export async function importFiles(files, options = {}) {
     }
   }
   S.user = { M: { id: 'user', name, src: 'Archivo(s) abierto(s) desde tu computador. Los archivos se conservan localmente en este navegador; no se suben a internet.' }, parts };
+  // Quitar un hash de demostración heredado para que la URL represente
+  // el proyecto propio y la restauración sea inequívoca en la siguiente visita.
+  if (location.hash && MODELS.some(m => '#' + m.id === location.hash)) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   let b = document.querySelector('#models [data-id=user]');
   if (!b) { b = document.createElement('button'); b.dataset.id = 'user'; $('models').prepend(b); }
   b.textContent = '📂 ' + name;
@@ -721,11 +726,20 @@ async function receiveLidar() {
 }
 if (location.hash === '#lidar') receiveLidar();
 else {
-  const start = MODELS.find(m => '#' + m.id === location.hash) || MODELS[0];
-  if (!location.hash) {
+  const requested = MODELS.find(m => '#' + m.id === location.hash);
+  const start = requested || MODELS[0];
+  // El proyecto propio guardado tiene prioridad al recargar, incluso si
+  // la URL conserva un hash de un modelo de ejemplo como #duplex.
+  // Los hashes de otros modelos de ejemplo siguen permitiendo abrirlos.
+  const restoreUserProject = !location.hash || location.hash === '#duplex';
+  if (restoreUserProject) {
     restoreLastUpload()
       .then(restored => { if (!restored) load(start.id); })
-      .catch(err => { console.warn('No se pudo restaurar el último modelo:', err); load(start.id); });
+      .catch(err => {
+        console.warn('No se pudo restaurar el último modelo:', err);
+        load(start.id);
+        toast('No se pudo recuperar el proyecto guardado. Revisa el almacenamiento de este navegador.');
+      });
   } else {
     load(start.id);
   }
