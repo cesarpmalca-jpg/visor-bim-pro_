@@ -185,7 +185,8 @@ async function connectGitHubAdmin() {
     ghAdminToken = null;
     throw new Error('La cuenta ' + (user.login || '') + ' no tiene permisos de escritura en este repositorio.');
   }
-  $('projectAuthStatus').textContent = 'Conectado como ' + user.login + '. Token válido; no se guardará en este navegador.';
+  $('projectToken').value = '';
+  $('projectAuthStatus').textContent = 'Conectado como ' + user.login + '. Token válido; solo permanece en memoria mientras esta pestaña esté abierta.';
   $('projectAuth').hidden = true;
   $('projectAdmin').hidden = false;
   await refreshAdminCatalog();
@@ -348,7 +349,7 @@ function initProjectManager() {
     $('projectConnect').disabled = true;
     $('projectAuthStatus').textContent = 'Verificando permisos de GitHub…';
     try { await connectGitHubAdmin(); }
-    catch (error) { ghAdminToken = null; $('projectAuthStatus').textContent = error.message; }
+    catch (error) { ghAdminToken = null; $('projectToken').value = ''; $('projectAuthStatus').textContent = error.message; }
     finally { $('projectConnect').disabled = false; }
   });
   $('projectLogout').addEventListener('click', () => {
