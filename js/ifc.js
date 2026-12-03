@@ -28,7 +28,7 @@ export async function loadIFC(buffer, fileName, onProgress = () => {}) {
   // Mantener las coordenadas IFC originales. Cada disciplina federada comparte
   // el mismo sistema de referencia; trasladar cada archivo por separado rompe
   // la posición relativa entre modelos. La vista se centra una sola vez en app.js.
-  const id = api.OpenModel(new Uint8Array(buffer), { COORDINATE_TO_ORIGIN: false });
+  const id = api.OpenModel(new Uint8Array(buffer), { COORDINATE_TO_ORIGIN: true });
   const schema = api.GetModelSchema(id);
   const props = {}, byElem = new Map();
   const mtx = new THREE.Matrix4();
@@ -92,6 +92,15 @@ export async function loadIFC(buffer, fileName, onProgress = () => {}) {
   // Georreferencia (IFC4+: IfcMapConversion / IfcProjectedCRS) y desplazamiento aplicado
   const meta = { schema, proyecto: '', conteo: {}, archivo: fileName };
   try { const pj = api.GetLineIDsWithType(id, W.IFCPROJECT); if (pj.size()) meta.proyecto = val(api.GetLine(id, pj.get(0)).Name) || ''; } catch (e) {}
+  try {
+    // web-ifc normaliza cada IFC a su propio origen. Guardamos la matriz
+    // original para reubicar cada disciplina en el marco del primer IFC.
+    const cm = api.GetCoordinationMatrix(id);
+    if (cm && cm.length >= 16) {
+      meta.coord = [Number(cm[12]), Number(cm[13]), Number(cm[14])];
+      if (Math.hypot(...meta.coord) > 100) meta.offset = meta.coord.map(x => +(-x).toFixed(3));
+    }
+  } catch (e) {}
   try {
     if (W.IFCMAPCONVERSION) {
       const mc = api.GetLineIDsWithType(id, W.IFCMAPCONVERSION);
