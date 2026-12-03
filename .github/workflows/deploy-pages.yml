@@ -26,6 +26,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Validate JavaScript syntax
+        run: node --input-type=module --check < js/app.js
+
       - name: Prepare static site
         run: |
           mkdir -p _site
