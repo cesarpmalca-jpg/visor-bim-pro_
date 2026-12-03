@@ -215,3 +215,50 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   .modelbar .in{padding-top:5px;padding-bottom:5px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+
+/* Administrador de proyectos compartidos en GitHub */
+body.modal-open{overflow:hidden}
+.project-modal{position:fixed;inset:0;z-index:50;background:rgba(8,18,35,.66);display:grid;place-items:center;padding:18px}
+.project-modal[hidden],#projectAuth[hidden],#projectAdmin[hidden]{display:none!important}
+.project-dialog{width:min(760px,100%);max-height:min(90vh,900px);overflow:hidden;background:var(--panel,#fff);color:var(--text,#18263b);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 80px rgba(0,0,0,.3);display:flex;flex-direction:column}
+.project-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:18px 20px;border-bottom:1px solid var(--line)}
+.project-dialog-head h2{margin:0;font-size:20px}
+.project-dialog-head p{margin:5px 0 0;color:var(--muted);font-size:12px}
+.project-dialog-head>button{border:0;background:var(--soft);border-radius:9px;width:36px;height:36px;font-size:24px;line-height:1}
+.project-dialog-body{padding:18px 20px 22px;overflow:auto;display:grid;gap:16px}
+.project-notice{display:grid;gap:5px;padding:12px 14px;background:var(--soft);border-left:4px solid var(--cyan);border-radius:8px;font-size:13px;line-height:1.5}
+.project-section{display:grid;gap:9px}
+.project-section h3{margin:0;font-size:16px}
+.project-section label{font-size:13px;font-weight:600}
+.project-section input[type=text],.project-section input[type=password],.project-section input[type=file]{width:100%;min-height:42px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--bg);color:var(--text);font:inherit}
+.project-section small{color:var(--muted);font-size:11.5px;line-height:1.5}
+.project-inline,.project-admin-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.project-inline a{font-size:13px;color:var(--cyan)}
+.project-inline button,.project-section>button,.project-admin-head button{min-height:40px;padding:8px 14px;border:0;border-radius:8px;background:var(--navy);color:#fff;font-weight:600;cursor:pointer}
+.project-admin-head button{background:var(--soft);color:var(--text)}
+.project-check{display:flex;align-items:center;gap:8px;font-weight:400!important}
+.project-check input{width:18px;height:18px}
+.project-status{margin:0;font-size:12px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.shared-project-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.shared-project-info{display:grid;gap:3px;min-width:0}
+.shared-project-info b{font-size:13px;overflow-wrap:anywhere}
+.shared-project-info small{font-size:11px;color:var(--muted)}
+.shared-project-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.shared-project-actions button{min-height:34px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--soft);color:var(--text);font-size:11px;cursor:pointer}
+.shared-project-actions button.danger{border-color:#d45b5b;color:#c0392b;background:transparent}
+.shared-project-actions button:disabled{opacity:.55;cursor:default}
+.project-manage{min-height:40px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.project-manage svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:760px){
+ .project-modal{padding:0;place-items:end center}
+ .project-dialog{width:100%;max-height:94svh;border-radius:16px 16px 0 0}
+ .project-dialog-head{padding:14px}
+ .project-dialog-body{padding:14px}
+ .shared-project-row{align-items:flex-start;flex-direction:column}
+ .shared-project-actions{width:100%;justify-content:flex-start}
+ .project-inline{align-items:stretch}
+ .project-inline button{flex:1}
+ .modelbar .in{align-items:stretch}
+ .project-manage{flex:1 1 100%;justify-content:center}
+}
