@@ -301,7 +301,6 @@ async function deleteSharedProject(projectId) {
   });
   if (activeSharedProjectId === projectId) {
     activeSharedProjectId = null;
-    await clearSavedLocalUpload();
     if (next.defaultProjectId) await loadSharedProject(next.defaultProjectId);
     else await load(MODELS[0].id);
   }
@@ -405,6 +404,7 @@ async function fetchParts(M) {
 
 export async function load(id, parts = null) {
   const M = id === 'user' ? S.user.M : MODELS.find(m => m.id === id);
+  if (id !== 'user') activeSharedProjectId = null;
   document.querySelectorAll('#models button').forEach(b => b.classList.toggle('on', b.dataset.id === id || (id === 'user' && b.dataset.sharedId === activeSharedProjectId)));
   msg('Cargando ' + M.name + '…');
   clearScene();
