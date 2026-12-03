@@ -548,18 +548,100 @@ $('shot').onclick = () => {
 };
 $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.();
 
+// ---------- Persistencia local del último modelo importado ----------
+const USER_DB_NAME = 'geoian-visor-bim';
+const USER_DB_VERSION = 1;
+function openUserDB() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('IndexedDB no está disponible en este navegador.'));
+    const req = indexedDB.open(USER_DB_NAME, USER_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('uploads')) db.createObjectStore('uploads', { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('No se pudo abrir el almacenamiento local.'));
+    req.onblocked = () => reject(new Error('El almacenamiento local está bloqueado por otra pestaña.'));
+  });
+}
+async function saveLastUpload(files, name) {
+  if (!files.length) return;
+  const db = await openUserDB();
+  try {
+    const record = {
+      id: 'last',
+      name,
+      savedAt: Date.now(),
+      files: files.map(file => ({
+        name: file.name,
+        type: file.type || '',
+        lastModified: file.lastModified || Date.now(),
+        blob: file
+      }))
+    };
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('uploads', 'readwrite');
+      tx.objectStore('uploads').put(record);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('No se pudo guardar el proyecto.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el guardado del proyecto.'));
+    });
+    try { navigator.storage?.persist?.().catch(() => {}); } catch (e) {}
+  } finally {
+    db.close();
+  }
+}
+async function readLastUpload() {
+  const db = await openUserDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('uploads', 'readonly');
+      const req = tx.objectStore('uploads').get('last');
+      let files = null;
+      req.onsuccess = () => {
+        const record = req.result;
+        if (record?.files?.length) {
+          files = record.files.map(item => new File(
+            [item.blob],
+            item.name,
+            { type: item.type || item.blob?.type || 'application/octet-stream', lastModified: item.lastModified || Date.now() }
+          ));
+        }
+      };
+      req.onerror = () => reject(req.error || new Error('No se pudo recuperar el proyecto guardado.'));
+      tx.oncomplete = () => resolve(files);
+      tx.onerror = () => reject(tx.error || new Error('No se pudo leer el almacenamiento local.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura del almacenamiento local.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+async function restoreLastUpload() {
+  const files = await readLastUpload();
+  if (!files?.length) return false;
+  await importFiles(files, { persist: false, restoring: true });
+  return !!S.user;
+}
+
 // ---------- Importar IFC / GLB / glTF ----------
-$('file').onchange = e => importFiles([...e.target.files]);
+$('file').onchange = e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  importFiles(files);
+};
 let dragN = 0;
 window.addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragN++; $('dropzone').classList.add('show'); } });
 window.addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('dropzone').classList.remove('show'); } });
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('dropzone').classList.remove('show'); const f = [...e.dataTransfer.files]; if (f.length) importFiles(f); });
 
-export async function importFiles(files) {
+export async function importFiles(files, options = {}) {
+  const { persist = true, restoring = false } = options;
   files = files.filter(f => /\.(ifc|glb|gltf)$/i.test(f.name));
   if (!files.length) return toast('Formatos aceptados: .ifc, .glb o .gltf');
   const parts = [];
+  const acceptedFiles = [];
   for (const f of files) {
     try {
       msg(`Abriendo ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`);
@@ -569,21 +651,37 @@ export async function importFiles(files) {
         const r = await loadIFC(buf, f.name, t => msg(`${f.name}: ${t}`));
         if (!r.group.children.length) { toast(`${f.name}: no se encontró geometría.`); continue; }
         parts.push({ group: r.group, props: r.props, meta: r.meta, file: base });
+        acceptedFiles.push(f);
       } else {
         const g = await gl.parseAsync(/\.gltf$/i.test(f.name) ? new TextDecoder().decode(buf) : buf, '');
         const props = {}; g.scene.traverse(o => { if (o.isMesh) { o.name ||= o.uuid; props[o.name] = { c: 'Elemento glTF', n: o.name }; } });
         parts.push({ group: g.scene, props, meta: { schema: 'glTF', archivo: f.name }, file: base, glb: true });
+        acceptedFiles.push(f);
       }
     } catch (err) { console.error(err); toast(`No se pudo leer ${f.name}: ${err.message || err}`); }
   }
   if (!parts.length) { msg(S.root ? null : 'No se pudo abrir el archivo.'); return; }
   const name = parts.length === 1 ? parts[0].file : `Federado (${parts.length} archivos)`;
-  S.user = { M: { id: 'user', name, src: 'Archivo(s) abierto(s) desde tu computador. Nada se sube a internet.' }, parts };
+  let storageWarning = false;
+  if (persist) {
+    try { await saveLastUpload(acceptedFiles, name); }
+    catch (err) {
+      console.warn('No se pudo guardar el modelo para la próxima visita:', err);
+      storageWarning = true;
+    }
+  }
+  S.user = { M: { id: 'user', name, src: 'Archivo(s) abierto(s) desde tu computador. Los archivos se conservan localmente en este navegador; no se suben a internet.' }, parts };
   let b = document.querySelector('#models [data-id=user]');
   if (!b) { b = document.createElement('button'); b.dataset.id = 'user'; $('models').prepend(b); }
   b.textContent = '📂 ' + name;
   await load('user');
-  toast(`Listo: ${S.elems.length.toLocaleString('es-CL')} elementos cargados.`);
+  if (restoring) {
+    toast(`Proyecto restaurado: ${S.elems.length.toLocaleString('es-CL')} elementos.`);
+  } else if (storageWarning) {
+    toast(`Modelo cargado, pero no se pudo guardar en este navegador. ${S.elems.length.toLocaleString('es-CL')} elementos.`);
+  } else {
+    toast(`Proyecto cargado y guardado en este navegador: ${S.elems.length.toLocaleString('es-CL')} elementos.`);
+  }
   emit('import', { n: parts.length });
 }
 
@@ -622,4 +720,13 @@ async function receiveLidar() {
   });
 }
 if (location.hash === '#lidar') receiveLidar();
-else { const start = MODELS.find(m => '#' + m.id === location.hash) || MODELS[0]; load(start.id); }
+else {
+  const start = MODELS.find(m => '#' + m.id === location.hash) || MODELS[0];
+  if (!location.hash) {
+    restoreLastUpload()
+      .then(restored => { if (!restored) load(start.id); })
+      .catch(err => { console.warn('No se pudo restaurar el último modelo:', err); load(start.id); });
+  } else {
+    load(start.id);
+  }
+}
