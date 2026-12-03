@@ -1052,13 +1052,13 @@ else {
     await fetchSharedCatalog();
     const projectHash = location.hash.match(/^#proyecto=(.+)$/);
     const requestedProjectId = projectHash ? decodeURIComponent(projectHash[1]) : null;
-    const targetProjectId = requestedProjectId || sharedCatalog.defaultProjectId;
+    const requestedDemo = MODELS.find(m => '#' + m.id === location.hash);
+    const targetProjectId = requestedProjectId || (!requestedDemo ? sharedCatalog.defaultProjectId : null);
     if (targetProjectId && sharedCatalog.projects.some(p => p.id === targetProjectId)) {
       try { await loadSharedProject(targetProjectId); return; }
       catch (error) { console.error(error); toast('No se pudo cargar el proyecto compartido: ' + error.message); }
     }
-    const requested = MODELS.find(m => '#' + m.id === location.hash);
-    const start = requested || MODELS[0];
+    const start = requestedDemo || MODELS[0];
     const restoreUserProject = !location.hash || location.hash === '#duplex';
     if (restoreUserProject) {
       try { const restored = await restoreLastUpload(); if (!restored) load(start.id); }
